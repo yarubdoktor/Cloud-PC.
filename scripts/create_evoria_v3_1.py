@@ -213,6 +213,10 @@ def bind_rigid(obj, rig, bone_name):
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.convert(target="MESH")
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     decimate = obj.modifiers.new("Game-ready triangle reduction", "DECIMATE")
     decimate.ratio = 0.50
     decimate.use_collapse_triangulate = True
@@ -222,6 +226,7 @@ def bind_rigid(obj, rig, bone_name):
     mod = obj.modifiers.new("EVORIA armature", "ARMATURE")
     mod.object = rig
     obj.parent = rig
+    obj.matrix_parent_inverse = Matrix.Identity(4)
     obj["rig_bone"] = bone_name
 
 
@@ -231,14 +236,17 @@ def bind_flexible(obj, rig, primary, secondary, split_y):
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.convert(target="MESH")
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     decimate = obj.modifiers.new("Game-ready triangle reduction", "DECIMATE")
     decimate.ratio = 0.50
     decimate.use_collapse_triangulate = True
     primary_group = obj.vertex_groups.new(name=primary)
     secondary_group = obj.vertex_groups.new(name=secondary)
     for vertex in obj.data.vertices:
-        world_y = obj.matrix_world @ vertex.co
-        if world_y.y >= split_y:
+        if vertex.co.y >= split_y:
             primary_group.add([vertex.index], 0.72, "REPLACE")
             secondary_group.add([vertex.index], 0.28, "REPLACE")
         else:
@@ -247,8 +255,73 @@ def bind_flexible(obj, rig, primary, secondary, split_y):
     mod = obj.modifiers.new("EVORIA armature", "ARMATURE")
     mod.object = rig
     obj.parent = rig
+    obj.matrix_parent_inverse = Matrix.Identity(4)
     obj["rig_primary"] = primary
     obj["rig_secondary"] = secondary
+
+
+def join_meshes_by_material(rig):
+    groups = {}
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH":
+            continue
+        if not any(mod.type == "ARMATURE" and mod.object == rig for mod in obj.modifiers):
+            raise RuntimeError("Mesh is missing the EVORIA armature modifier: " + obj.name)
+        material_names = tuple(sorted({mat.name for mat in obj.data.materials if mat}))
+        if not material_names:
+            raise RuntimeError("Mesh has no material before material-group join: " + obj.name)
+        groups.setdefault(material_names, []).append(obj)
+
+    for material_names, objects in groups.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in objects:
+            obj.select_set(True)
+        active = objects[0]
+        bpy.context.view_layer.objects.active = active
+        if len(objects) > 1:
+            bpy.ops.object.join()
+        active.name = "EVORIA_Material_" + "_".join(material_names)
+        active.parent = rig
+        active.matrix_parent_inverse = Matrix.Identity(4)
+        modifiers = [mod for mod in active.modifiers if mod.type == "ARMATURE"]
+        if len(modifiers) != 1 or modifiers[0].object != rig:
+            raise RuntimeError("Joined material mesh has invalid armature binding: " + active.name)
+        active.matrix_basis = Matrix.Identity(4)
+
+
+def assert_neck_skinning(rig):
+    neck_meshes = [
+        obj for obj in bpy.context.scene.objects
+        if obj.type == "MESH"
+        and obj.vertex_groups.get("neck")
+        and any(mod.type == "ARMATURE" and mod.object == rig for mod in obj.modifiers)
+    ]
+    if not neck_meshes:
+        raise RuntimeError("No mesh vertices are bound to the neck bone")
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    def points():
+        depsgraph.update()
+        positions = []
+        for obj in neck_meshes:
+            evaluated = obj.evaluated_get(depsgraph)
+            for vertex in evaluated.data.vertices:
+                positions.append(evaluated.matrix_world @ vertex.co)
+        return positions
+
+    rig.data.pose_position = "POSE"
+    rig.pose.bones["neck"].rotation_mode = "XYZ"
+    rig.pose.bones["neck"].rotation_euler = (0, 0, 0)
+    before = points()
+    rig.pose.bones["neck"].rotation_euler = (0.25, 0, 0)
+    after = points()
+    displacement = max((b - a).length for a, b in zip(before, after))
+    rig.pose.bones["neck"].rotation_euler = (0, 0, 0)
+    depsgraph.update()
+    if displacement <= 0.02:
+        raise RuntimeError("Neck pose test did not deform bound mesh: %.5f m" % displacement)
+    print("EVORIA_NECK_POSE_DELTA", round(displacement, 5))
+    return displacement
 
 
 def prepare_uv_and_textures():
@@ -515,6 +588,7 @@ def build_character():
         ], 0.008, GOLD, 2)
 
     rig = make_armature()
+    rig.data.pose_position = "REST"
     # Rigged rigid parts; grouped by anatomical region to avoid shoulder/hip stretching.
     for obj in list(bpy.context.scene.objects):
         if obj == rig or obj.type not in {"MESH", "CURVE"}:
@@ -558,6 +632,15 @@ def build_character():
         else:
             bone = "spine"
         bind_rigid(obj, rig, bone)
+
+    join_meshes_by_material(rig)
+    for pose_bone in rig.pose.bones:
+        pose_bone.location = (0, 0, 0)
+        pose_bone.rotation_mode = "XYZ"
+        pose_bone.rotation_euler = (0, 0, 0)
+        pose_bone.scale = (1, 1, 1)
+    rig.data.pose_position = "POSE"
+    rig["neck_pose_test_delta"] = assert_neck_skinning(rig)
 
     # Nine separate animation clips, with the requested frame counts.
     neutral = {"head": (0, 0, 0), "neck": (0, 0, 0), "tail_1": (0, 0, 0), "tail_2": (0, 0, 0),
@@ -741,8 +824,10 @@ def export_assets(rig):
         export_format="GLB",
         export_yup=True,
         export_apply=True,
+        export_skins=True,
         export_animations=True,
-        export_nla_strips=True,
+        export_animation_mode="ACTIONS",
+        export_nla_strips=False,
         export_nla_strips_merged_animation_name="",
         export_image_format="AUTO",
         export_draco_mesh_compression_enable=False,
@@ -795,15 +880,16 @@ def export_assets(rig):
             else:
                 accessor = glb_document["accessors"][primitive["attributes"]["POSITION"]]
                 exported_triangle_count += accessor["count"] // 3
-    print("EVORIA_TRIANGLES", tri_count)
+    print("EVORIA_SCENE_TRIANGLES", tri_count)
+    print("EVORIA_EXPORTED_TRIANGLES", exported_triangle_count)
     print("EVORIA_GLB_BYTES", size)
     print("EVORIA_GLB_MIB", round(size / (1024 * 1024), 3))
     print("EVORIA_CLIPS", [name for name, _, _ in [
         ("idle", 96, None), ("walk", 32, None), ("run", 24, None), ("happy", 48, None),
         ("training", 72, None), ("attack", 36, None), ("hit", 24, None), ("victory", 60, None), ("evolution", 120, None)
     ]])
-    if tri_count > 25000:
-        raise RuntimeError("Adult triangle target exceeded: %d" % tri_count)
+    if exported_triangle_count > 25000:
+        raise RuntimeError("Adult triangle target exceeded: %d" % exported_triangle_count)
     if size >= 4 * 1024 * 1024:
         raise RuntimeError("GLB exceeds 4 MiB: %d bytes" % size)
     report = os.path.join(OUT, "EVORIA_Crystal_Adult_V3_1_report.md")
@@ -813,12 +899,15 @@ def export_assets(rig):
         handle.write("- Exported GLB: `EVORIA_Crystal_Adult_V3_1.glb`\n")
         handle.write("- GLB size: {:.3f} MiB ({} bytes)\n".format(size / (1024 * 1024), size))
         handle.write("- Exported GLB triangle count: {} (actual exported count; Adult target <=25000)\n".format(exported_triangle_count))
+        handle.write("- Mesh objects: joined by material; count={}\n".format(sum(1 for obj in scene.objects if obj.type == "MESH")))
+        handle.write("- Binding: world transforms baked before parenting; armature rest position; one matching Armature modifier per mesh.\n")
+        handle.write("- Blender neck pose deformation test: {:.4f} m maximum vertex displacement.\n".format(rig.get("neck_pose_test_delta", 0.0)))
         handle.write("- Preview renders: front, side, 3/4, back, silhouette\n")
         handle.write("- Motion renders: walk, run, attack, evolution peak\n")
         handle.write("- UV maps: smart-project UVMap on mesh surfaces\n")
         handle.write("- Textures: PBR base-color PNGs, body map target 2048x2048, secondary maps 1024x1024\n")
         handle.write("- Cycles CPU samples: 64\n")
-        handle.write("- Export settings: Y Up, no camera, lights, or ground in GLB, Draco off\n")
+        handle.write("- Export settings: Y Up, Apply Modifiers, Skinning, Actions mode (all Actions), no cameras/lights/ground, Draco off\n")
         handle.write("- Clips: idle 96; walk 32; run 24; happy 48; training 72; attack 36; hit 24; victory 60; evolution 120\n\n")
         handle.write("## Policy\n")
         handle.write("- Adult target: <=25000 triangles; 15000 is not an automatic blocker.\n")

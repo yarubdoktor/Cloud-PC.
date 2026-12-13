@@ -2,14 +2,17 @@
 
 ## Successful checks
 - Exported GLB: `EVORIA_Crystal_Adult_V3_1.glb`
-- GLB size: 2.463 MiB (2582564 bytes)
-- Exported GLB triangle count: 12178 (actual exported count; Adult target <=25000)
+- GLB size: 2.324 MiB (2436684 bytes)
+- Exported GLB triangle count: 12098 (counted from GLB primitive indices; Adult target <=25000)
+- Mesh objects: joined by material; count=8
+- Binding: world transforms baked before parenting; armature rest position; one matching Armature modifier per mesh.
+- Blender neck pose deformation test: 0.1401 m maximum vertex displacement.
 - Preview renders: front, side, 3/4, back, silhouette
 - Motion renders: walk, run, attack, evolution peak
 - UV maps: smart-project UVMap on mesh surfaces
 - Textures: PBR base-color PNGs, body map target 2048x2048, secondary maps 1024x1024
 - Cycles CPU samples: 64
-- Export settings: Y Up, no camera, lights, or ground in GLB, Draco off
+- Export settings: Y Up, Apply Modifiers, Skinning, Actions mode (all Actions), no cameras/lights/ground, Draco off
 - Clips: idle 96; walk 32; run 24; happy 48; training 72; attack 36; hit 24; victory 60; evolution 120
 
 ## Policy
@@ -17,17 +20,52 @@
 - GLB size hard check: <4 MiB.
 - Android medium-device FPS and cross-stage LOD testing require separate execution.
 
-## Mesh binding assessment
-- 151 of 152 imported Blender meshes have Armature modifiers.
-- The remaining importer-created Icosphere is not present in the exported GLB node/mesh data and is an import artifact, not an exported visual mesh.
-
-
 ## Executed import and GLB checks
-- PASS: V3 GLB import — armatures=1, meshes=152
-- PASS: All exported visual meshes skinned — skinned=151/152, unskinned_export_meshes=none, importer_artifacts=['Icosphere']
+- PASS: V3.1 GLB import — armatures=1, meshes=9
+- PASS: All exported visual meshes skinned — skinned=8/9, unskinned_export_meshes=none, importer_artifacts=['Icosphere']
+- PASS: Mesh node transforms baked — failures=none
+- PASS: Rest-pose bounds — GLB mesh world_y=[-0.000,1.961]
+- PASS: Neck pose deforms bound mesh — max_vertex_delta=0.1530
 - PASS: Required skeleton — missing=none
 - PASS: Skeleton hierarchy — failures=none
 - PASS: Nine animation clips — missing=none
+- PASS: Imported action frame range attack — range=[1,36], expected_end=36
+- PASS: Imported action deforms pose attack — max_bone_matrix_delta=0.27636
+- PASS: Imported action deforms mesh attack — max_vertex_delta=0.12916 m at frame 16
+- PASS: Imported action frame range evolution — range=[1,120], expected_end=120
+- PASS: Imported action deforms pose evolution — max_bone_matrix_delta=0.56464
+- PASS: Imported action deforms mesh evolution — max_vertex_delta=0.73592 m at frame 60
+- PASS: Imported action frame range happy — range=[1,48], expected_end=48
+- PASS: Imported action deforms pose happy — max_bone_matrix_delta=0.15932
+- PASS: Imported action deforms mesh happy — max_vertex_delta=0.17417 m at frame 12
+- PASS: Imported action frame range hit — range=[1,24], expected_end=24
+- PASS: Imported action deforms pose hit — max_bone_matrix_delta=0.17903
+- PASS: Imported action deforms mesh hit — max_vertex_delta=0.09103 m at frame 4
+- PASS: Imported action frame range idle — range=[1,96], expected_end=96
+- PASS: Imported action deforms pose idle — max_bone_matrix_delta=0.03000
+- PASS: Imported action deforms mesh idle — max_vertex_delta=0.01759 m at frame 48
+- PASS: Imported action frame range run — range=[1,24], expected_end=24
+- PASS: Imported action deforms pose run — max_bone_matrix_delta=0.37092
+- PASS: Imported action deforms mesh run — max_vertex_delta=0.52098 m at frame 7
+- PASS: Imported action frame range training — range=[1,72], expected_end=72
+- PASS: Imported action deforms pose training — max_bone_matrix_delta=0.21823
+- PASS: Imported action deforms mesh training — max_vertex_delta=0.30283 m at frame 36
+- PASS: Imported action frame range victory — range=[1,60], expected_end=60
+- PASS: Imported action deforms pose victory — max_bone_matrix_delta=0.37092
+- PASS: Imported action deforms mesh victory — max_vertex_delta=0.47031 m at frame 16
+- PASS: Imported action frame range walk — range=[1,32], expected_end=32
+- PASS: Imported action deforms pose walk — max_bone_matrix_delta=0.15932
+- PASS: Imported action deforms mesh walk — max_vertex_delta=0.22045 m at frame 9
+- PASS: Inverse bind matrices match rest pose — failures=none
+- PASS: GLB animation moves bones attack — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones evolution — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones happy — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones hit — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones idle — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones run — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones training — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones victory — bone_channels=69, varying_values=True
+- PASS: GLB animation moves bones walk — bone_channels=69, varying_values=True
 - PASS: Animation idle finite values — frame target=96, keyframe curves=230
 - PASS: Loop continuity idle — endpoint mismatches=none
 - PASS: No unintended root motion idle — root translation=False, root rotation=False
@@ -51,18 +89,20 @@
 - PASS: No unintended root motion evolution — root translation=False, root rotation=False
 - PASS: GLB excludes cameras — cameras=0
 - PASS: GLB excludes lights — lights=0
-- PASS: Adult triangle target — triangles=12178 (target<=25000)
-- PASS: GLB size — bytes=2582564
+- PASS: Adult triangle target — triangles=12098 (target<=25000)
+- PASS: GLB size — bytes=2436684
 - PASS: glTF 2 Y-Up export — magic=b'glTF', version=2
-- PASS: GLB embedded JSON and binary — declared=2582564, actual=2582564
+- PASS: GLB embedded JSON and binary — declared=2436684, actual=2436684
 - PASS: PBR materials found — materials=8
 - PASS: Emissive materials — emissive=2
 - PASS: Transmission material — transmission=1
-- PASS: UV maps — meshes_with_uv=152/152
+- PASS: GLB UV maps — uv_primitives=8
 - PASS: GLB embedded images — images=8
-- PASS: Imported skin modifiers — skinned_meshes=151/152
+- PASS: Imported skin modifiers — skinned_meshes=8/8
+- PASS: Local Blender GLB re-import renders — rest and walk renders saved; no external viewer used
 
 ## Not executed
 - Android medium-device frame-rate test: not available in this environment.
 - Cross-stage LOD budget: no other stages were built by policy.
-- Pixel-level inspection of every 3D silhouette was performed as rendered images, but no external visual similarity reference was supplied.
+- Third-party online GLB viewer was not used; the asset was re-imported and rendered locally in Blender to avoid uploading it externally.
+- Selected renders were visually reviewed; no automated silhouette comparison was run.
